@@ -2,13 +2,14 @@
 import { createWorld } from './world.js';
 import { S, LAPS, START_S, at } from './track.js';
 import * as A from './audio.js';
+import { createJam } from './jam.js';
+import { createIrama } from './irama.js';
 
 const $ = id => document.getElementById(id);
 const { COLORS, WEAPONS } = window.BM;
 const KINDS = Object.keys(WEAPONS); // urutannya sama dengan KINDS di sim.js
-const DELAY = 90; // ms; digambar sedikit di belakang supaya gerakan tetap halus
-const FRAME = 1000 / 60; // dikunci 60 fps: layar 90/120 Hz tidak perlu digambar lebih sering
-let offset = null, due = 0; // offset = selisih jam HP dengan jam server
+const AHEAD = 100; // ms; kalau kiriman telat, gerakan diteruskan paling lama segini
+let jam = createJam(), irama = createIrama(), scale = 1;
 
 let world = null, race = null, buf = [], engine = null, me = 0, names = [], lastT = 0, raf = 0, timers = {};
 
@@ -27,7 +28,7 @@ export function start(init) {
   engine = A.makeEngine(0);
   A.playMusic('race'); A.duckMusic(true);
   for (const id of ['sCount', 'sBig', 'sBanner']) say(id, '');
-  lastT = performance.now(); due = 0; offset = null;
+  lastT = performance.now(); rec = { frames: 0, slow: 0, worst: 0, gap: 0, at: lastT, snapAt: 0, begin: lastT }; jam = createJam(); irama = createIrama(); scale = 1; world.setScale(1);
   raf = requestAnimationFrame(frame);
 }
 
@@ -38,13 +39,25 @@ export function stop() {
   race = null; buf = [];
 }
 
+// catatan sejak laporan terakhir
+let rec = { frames: 0, slow: 0, worst: 0, gap: 0, at: 0, snapAt: 0, begin: 0 };
+export function report() {
+  if (!race) return null;
+  const now = performance.now(), sec = (now - rec.at) / 1000;
+  const out = { detik: Math.round((now - rec.begin) / 1000), fps: Math.round(rec.frames / sec), macetGambar: rec.slow, gambarTerlama: Math.round(rec.worst), jeda: Math.round(jam.delay), kirimanTerlama: Math.round(rec.gap), tajam: scale, suara: A.isMuted() ? 0 : 1, layar: $('gl3d').width };
+  Object.assign(rec, { frames: 0, slow: 0, worst: 0, gap: 0, at: now });
+  return out;
+}
+
 export function snap(m) {
   if (!race) return;
+  const now = performance.now();
+  if (rec.snapAt) rec.gap = Math.max(rec.gap, now - rec.snapAt);
+  rec.snapAt = now;
   // waktu memakai jam server, jadi kiriman yang datang tidak teratur lewat WiFi tidak membuat gerakan tersendat
-  const lag = performance.now() - m.ts;
-  offset = offset == null ? lag : Math.min(lag, offset + 0.5);
+  jam.arrive(m.ts, performance.now());
   buf.push({ at: m.ts, m });
-  if (buf.length > 12) buf.shift();
+  if (buf.length > 16) buf.shift();
   for (const [type, i, d] of m.ev) event(type, i, d);
 }
 
@@ -95,15 +108,16 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const turn = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 const obj = ([x, y, z, extra]) => ({ x, y, z, extra });
 
-function apply(now) {
-  const want = now - offset - DELAY;
+function apply(now, dt) {
+  const want = jam.time(now, dt);
   let k = buf.length - 1;
   while (k > 0 && buf[k - 1].at >= want) k--;
   const B = buf[k], Aa = buf[k - 1] || B;
-  const t = B.at > Aa.at ? Math.max(0, Math.min(1, (want - Aa.at) / (B.at - Aa.at))) : 1;
+  const t = B.at > Aa.at ? Math.max(0, Math.min(1 + AHEAD / (B.at - Aa.at), (want - Aa.at) / (B.at - Aa.at))) : 1;
   const m = B.m;
   race.cars.forEach((c, i) => {
-    const p = Aa.m.c[i], q = m.c[i];
+    let p = Aa.m.c[i]; const q = m.c[i];
+    if (Math.hypot(q[0] - p[0], q[2] - p[2]) > 20) p = q; // dipindahkan (hidup lagi), jangan diteruskan
     c.x = lerp(p[0], q[0], t); c.y = lerp(p[1], q[1], t); c.z = lerp(p[2], q[2], t);
     c.a = turn(p[3], q[3], t); c.h = lerp(p[4], q[4], t); c.spin = turn(p[5], q[5], t); c.pit = lerp(p[6], q[6], t); c.kick = q[7];
     c.spinT = q[8]; c.safe = q[9]; c.boost = q[10]; c.shield = q[11]; c.online = !!q[12];
@@ -119,11 +133,12 @@ function apply(now) {
 }
 function frame(now) {
   raf = requestAnimationFrame(frame);
-  if (now < due - 3) return; // belum waktunya gambar berikutnya
-  due = Math.max(due + FRAME, now);
+  if (!irama.tick(now)) return; // belum giliran gambar
+  if (irama.scale !== scale) world.setScale(scale = irama.scale);
+  rec.frames++; rec.worst = Math.max(rec.worst, now - lastT); if (now - lastT > 40) rec.slow++;
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   if (!race || !buf.length) return;
-  apply(performance.now());
+  apply(performance.now(), dt);
   world.update(race, dt);
   const c = race.cars[me];
   engine?.set(c.v, c.gas, c.boost > 0);
@@ -134,6 +149,7 @@ function frame(now) {
 function hud() {
   const c = race.cars[me];
   const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+  set('sFps', `${irama.fps} fps · jeda ${Math.round(jam.delay)} ms${scale < 1 ? ` · tajam ${scale * 100}%` : ''}`);
   set('sPos', `${race.order.indexOf(me) + 1}/${race.cars.length}`);
   set('sLap', c.finished ? 'Selesai' : `Putaran ${c.lap}/${LAPS}`);
   set('sTimer', race.left != null && !race.over ? `Sisa waktu ${Math.ceil(race.left)} detik` : '');
@@ -145,11 +161,15 @@ const xs = S.map(p => p.x), zs = S.map(p => p.z);
 const bx = [Math.min(...xs) - 30, Math.max(...xs) + 30], bz = [Math.min(...zs) - 30, Math.max(...zs) + 30];
 const ms = Math.min(240 / (bx[1] - bx[0]), 135 / (bz[1] - bz[0]));
 const mx = x => 120 + (x - (bx[0] + bx[1]) / 2) * ms, mz = z => 67 + (z - (bz[0] + bz[1]) / 2) * ms;
-function drawMap() {
-  mg.clearRect(0, 0, 240, 135); mg.lineJoin = 'round';
+const base = document.createElement('canvas'); base.width = 240; base.height = 135;
+{
+  const mg = base.getContext('2d'); mg.lineJoin = 'round';
   mg.beginPath(); S.forEach(p => mg.lineTo(mx(p.x), mz(p.z))); mg.closePath();
   mg.lineWidth = 16; mg.strokeStyle = '#3b2314'; mg.stroke(); mg.lineWidth = 12; mg.strokeStyle = '#cdb892'; mg.stroke();
   const f = at(START_S, 0); mg.fillStyle = '#fff'; mg.fillRect(mx(f.x) - 2, mz(f.z) - 7, 4, 14);
+}
+function drawMap() {
+  mg.clearRect(0, 0, 240, 135); mg.drawImage(base, 0, 0);
   for (const i of [...race.order].reverse()) {
     const c = race.cars[i];
     mg.beginPath(); mg.arc(mx(c.x), mz(c.z), i === me ? 9 : 7, 0, Math.PI * 2);

@@ -19,7 +19,12 @@ export function createWorld(canvas, { low = false } = {}) {
   Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 300, bottom: -300, far: 1200 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4; sc.add(sun);
 
-  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
+  // di HP dipakai bahan Lambert yang jauh lebih murah dihitung per piksel
+  const M = (c, o = {}) => {
+    if (!low) return new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
+    const { roughness, metalness, ...rest } = o;
+    return new THREE.MeshLambertMaterial({ color: c, ...rest });
+  };
   const mesh = (g, m, x = 0, y = 0, z = 0, p = sc) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
   const box = (w, h, d, r = 0.4) => new RoundedBoxGeometry(w, h, d, 3, r);
   const cyl = (a, b, h, n = 40) => new THREE.CylinderGeometry(a, b, h, n);
@@ -451,5 +456,7 @@ export function createWorld(canvas, { low = false } = {}) {
       R.setViewport(x0, H - y1, w, h); R.setScissor(x0, H - y1, w, h); R.render(sc, k);
     });
   }
-  return { setCars, setItems, update, render, addBoom, fx };
+  const full = R.getPixelRatio();
+  const setScale = q => { R.setPixelRatio(full * q); resize(); };
+  return { setCars, setItems, update, render, addBoom, fx, setScale };
 }

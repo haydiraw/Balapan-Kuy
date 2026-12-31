@@ -226,6 +226,7 @@ function voice(n, t, dur, type, vol) {
 function schedule() {
   if (!song) return;
   const sp = 60 / (song.bpm * speedUp) / 4;
+  if (nextT < ctx.currentTime - 0.2) nextT = ctx.currentTime; // habis tersendat: jangan bunyikan semua nada yang terlewat sekaligus
   while (nextT < ctx.currentTime + 0.15) {
     const bar = Math.floor(step / 16) % 4, i = step % 16, t = nextT;
     for (const k of ['k', 's', 'h']) if (song.drums[k][i]) drum(k, t);
