@@ -71,6 +71,7 @@ module.exports = ({ send, syncPlayers }) => {
   function tick(room) {
     const g = room.game;
     const now = Date.now();
+    g.worst = Math.max(g.worst || 0, now - g.last - Math.round(TICK_MS)); // server tersendat berapa ms
     g.acc += Math.min(0.1, (now - g.last) / 1000); g.last = now;
     while (g.acc >= STEP) { g.race.step(STEP); g.acc -= STEP; }
     const msg = JSON.stringify({ ...snapshot(g), ev: g.ev });

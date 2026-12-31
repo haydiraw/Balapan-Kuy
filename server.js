@@ -104,7 +104,22 @@ function dropSlot(room, i) {
 }
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
-wss.on('connection', ws => {
+// rekaman kondisi HP selama balapan, untuk mencari sumber lag
+const REKAMAN = path.join(ROOT, 'rekaman.log');
+let rekamanSize = 0;
+function rekam(ws, m) {
+  if (rekamanSize > 2e6) return;
+  const o = { jam: new Date().toTimeString().slice(0, 8), ruang: ws.room.code, pemain: ws.slot, lewat: ws.via, hp: ws.hp };
+  for (const k of ['detik', 'fps', 'macetGambar', 'gambarTerlama', 'jeda', 'kirimanTerlama', 'pingMs', 'tajam', 'suara', 'layar']) if (Number.isFinite(m[k])) o[k] = m[k];
+  if (ws.room.game) { o.serverTerlambat = ws.room.game.worst || 0; ws.room.game.worst = 0; }
+  const line = JSON.stringify(o) + '\n'; rekamanSize += line.length;
+  process.stdout.write('rekaman ' + line); // di hosting, dibaca lewat log server
+  fs.appendFile(REKAMAN, line, () => {});
+}
+
+wss.on('connection', (ws, req) => {
+  ws.via = String(req.headers.host || '').slice(0, 60);
+  ws.hp = String(req.headers['user-agent'] || '').match(/\(([^)]*)\)/)?.[1].slice(0, 60) || '?';
   ws.isAlive = true;
   ws.on('error', () => ws.terminate()); // pesan rusak atau terlalu besar: putus, server tetap jalan
   ws.on('pong', () => { ws.isAlive = true; });
@@ -191,6 +206,8 @@ wss.on('connection', ws => {
     if (ws.role === 'player') {
       const room = ws.room, p = room.slots[ws.slot];
       if (!p || p.ws !== ws) return;
+      if (m.t === 'echo') { send(ws, { t: 'echo', c: +m.c || 0 }); return; }
+      if (m.t === 'stat') { rekam(ws, m); return; }
       if (m.t === 'in') room.solo ? solo.input(room, ws.slot, m.k) : send(room.host, { t: 'in', slot: ws.slot, k: m.k });
       else if (m.t === 'cmd' && ['start', 'bot', 'again', 'lobby'].includes(m.c) && hostSlot(room) === ws.slot) room.solo ? solo.cmd(room, m.c) : send(room.host, { t: 'cmd', c: m.c });
       else if (m.t === 'name' && room.phase === 'lobby' && cleanName(m.name)) { p.name = cleanName(m.name); syncPlayers(room); }
