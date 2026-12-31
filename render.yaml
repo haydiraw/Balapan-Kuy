@@ -1,0 +1,9 @@
+# Pengaturan hosting di render.com (Blueprint)
+services:
+  - type: web
+    name: balapan-kuy
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
