@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#c4854a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Balapan Kuy: Setir</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap">
+<link rel="stylesheet" href="/common.css">
+<style>
+  html,body{height:100%;margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+  body{background:var(--wood);font-family:var(--font);font-weight:800;color:var(--ink)}
+  .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));text-align:center;box-sizing:border-box}
+  .screen.on{display:flex}
+  .card{background:var(--cream);border-radius:16px;padding:12px 18px;box-shadow:0 5px 0 var(--wood-dark);max-width:360px;width:100%;box-sizing:border-box}
+  .big{font-size:1.6rem;line-height:1.1}
+  input{font:inherit;font-size:1.4rem;text-align:center;width:100%;max-width:360px;box-sizing:border-box;padding:10px;border:3px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);text-transform:none}
+  input.code{text-transform:uppercase;letter-spacing:.3em}
+  .btn{font:inherit;font-size:1.3rem;border:0;border-radius:14px;padding:12px 18px;width:100%;max-width:360px;color:#fff;background:var(--red);box-shadow:0 5px 0 #8f2419;cursor:pointer;touch-action:manipulation}
+  .btn:active{transform:translateY(3px);box-shadow:0 2px 0 #8f2419}
+  .btn.go{background:var(--green);box-shadow:0 5px 0 #245c33}
+  .btn.alt{background:var(--cream);color:var(--ink);box-shadow:0 5px 0 var(--wood-dark)}
+  .btn:disabled{background:#a58b70;box-shadow:0 5px 0 #6d5842;color:#f3e6d4}
+  .err{color:#fff6e2;background:#8f2419;border-radius:10px;padding:6px 12px;display:none}
+  .small{font-weight:600;font-size:1rem}
+  #wait .carimg{width:150px;height:80px}
+  /* kontroler */
+  #pad{padding:0;gap:0}
+  .padgrid{position:absolute;inset:0;display:grid;grid-template-columns:.88fr .88fr .24fr 1.15fr 1.3fr;grid-template-rows:1fr 1fr;grid-template-areas:"j j . . b" "j j . f g";gap:10px;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(6px,calc(env(safe-area-inset-left) - 30px));box-sizing:border-box}
+  .key{border-radius:22px;background:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:1.5rem;box-shadow:0 8px 0 rgba(0,0,0,.28);transition:transform .05s}
+  .key svg{width:46%;max-width:110px;height:auto}
+  .key.down{transform:translateY(6px);box-shadow:0 2px 0 rgba(0,0,0,.28);filter:brightness(.9)}
+  .key.fire{background:#ffc93c}.key.fire.empty{background:rgba(255,246,226,.35);color:rgba(59,35,20,.6)}
+  .key[data-k=f]{grid-area:f}.key[data-k=b]{grid-area:b}.key[data-k=g]{grid-area:g}
+  /* joystik setir */
+  #joy{grid-area:j;position:relative;min-width:0;min-height:0;touch-action:none}
+  #joyBase{position:absolute;left:min(80px,50%);top:calc(100% - min(80px,50%));width:min(150px,100%);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:rgba(255,246,226,.4);border:4px solid var(--cream);box-sizing:border-box;pointer-events:none}
+  #joyBase svg{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);opacity:.55}
+  #joyKnob{position:absolute;left:29%;top:29%;width:42%;height:42%;border-radius:50%;background:var(--cream);box-shadow:0 6px 0 rgba(0,0,0,.28)}
+  .key.brake{background:#ffb4a8}
+  .key.fire svg{width:auto;height:45%}
+  .key.gas{background:#bff0c9}
+  .status{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--cream);border-radius:0 0 12px 12px;padding:2px 14px;font-size:1rem;z-index:2;white-space:nowrap}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+  /* seluruh tampilan selalu mendatar: kalau HP tegak (atau rotasi dikunci), diputar 90 derajat */
+  #app{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
+  body.rot #app{width:var(--long);height:var(--short);transform-origin:0 0;transform:translateX(var(--short)) rotate(90deg)}
+  body.rot .screen{padding:12px max(16px,env(safe-area-inset-bottom)) 12px max(16px,env(safe-area-inset-top))}
+  body.rot .padgrid{padding:12px max(12px,env(safe-area-inset-bottom)) 12px max(6px,calc(env(safe-area-inset-top) - 30px))}
+  body.rot .status{top:6px}
+  .screen{gap:10px}
+  #join .card{padding:6px 18px}
+  input{padding:6px}
+  /* dua kolom supaya semua tombol muat di layar yang pendek */
+  #wait.on,#done.on{display:grid;grid-template-columns:repeat(2,minmax(0,320px));grid-auto-rows:min-content;justify-content:center;align-content:center;gap:12px 16px}
+  #wait>.card:first-child,#done>#doneList{grid-column:1;grid-row:1/span 3;align-self:center}
+  #wait>:not(:first-child),#done>:not(#doneList){grid-column:2}
+  /* ---------- mode layar masing-masing ---------- */
+  .solo-only{display:none}
+  body.solo .solo-only{display:block}
+  body.solo #pad{background:#3b2314}
+  #gl3d{position:absolute;inset:0;width:100%;height:100%}
+  #shud{position:absolute;inset:0;pointer-events:none;color:var(--cream)}
+  #shud>*{position:absolute}
+  body.solo .padgrid{grid-template-columns:1fr 112px 124px;grid-template-rows:1fr 96px 96px;grid-template-areas:"j . ." "j . b" "j f g"}
+  body.solo .key{opacity:.78;font-size:1.2rem;border-radius:18px}
+  body.solo #joyBase{opacity:.85}
+  body.solo .status{display:none}
+  .outline{-webkit-text-stroke:6px var(--ink);paint-order:stroke fill}
+  #sPos{left:max(14px,env(safe-area-inset-left));top:2px;font-size:2.6rem}
+  #sLap{left:max(14px,env(safe-area-inset-left));top:58px;background:var(--cream);color:var(--ink);border-radius:8px;padding:1px 10px;font-size:1rem}
+  #sMap{right:12px;top:44px;width:144px;height:81px;background:rgba(255,246,226,.85);border-radius:10px}
+  #sTimer{left:50%;top:6px;transform:translateX(-50%);background:var(--red);border-radius:8px;padding:0 12px;font-size:1rem;white-space:nowrap}
+  #sTimer:empty{display:none}
+  #sCount,#sBig,#sBanner{left:0;right:0;text-align:center;line-height:1}
+  #sCount{top:22%;font-size:8rem}
+  #sBig{top:30%;font-size:2.6rem}
+  #sBanner{top:14%;font-size:2.2rem;color:#ffc93c}
+  .tools{position:absolute;right:12px;top:6px;display:none;gap:8px;z-index:3}
+  body.solo .tools{display:flex}
+  .tools button{font:inherit;font-size:.95rem;border:0;border-radius:8px;padding:2px 12px;background:rgba(255,246,226,.9);color:var(--ink)}
+  #quitBtn{background:var(--red);color:#fff}
+  #quitBtn[hidden]{display:none}
+  body.rot .tools{top:6px}
+  /* ruang tunggu mode ini: kode, QR, dan daftar pemain */
+  body.solo #room,body.solo #done{background:var(--wood)}
+  #room.on{display:grid;grid-template-columns:minmax(150px,200px) 1fr;grid-template-rows:auto 1fr auto auto;gap:8px 12px;align-items:stretch;justify-items:stretch;justify-content:stretch;align-content:stretch}
+  .rtitle{grid-column:1/-1;margin:0;font-size:1.7rem;line-height:1;color:var(--cream);-webkit-text-stroke:5px var(--ink);paint-order:stroke fill}
+  .rqr{grid-row:2/span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;min-height:0}
+  #qr{width:130px;height:130px;background:#fff;padding:6px;border-radius:8px}
+  #qr svg{width:100%;height:100%;display:block}
+  #roomCode{font-size:1.5rem;letter-spacing:3px}
+  .rslots{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(72px,1fr);gap:8px;min-height:0}
+  .rslot{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:12px;background:var(--cream);font-size:1.1rem;min-width:0;min-height:0;position:relative}
+  .rslot.empty{background:rgba(59,35,20,.18);border:3px dashed rgba(255,246,226,.7)}
+  .rslot.off{opacity:.55}
+  .rslot .carimg{width:64px;height:34px}
+  .rslot .tag{position:absolute;top:2px;left:6px;font-size:.7rem;background:#ffc93c;border-radius:5px;padding:0 5px}
+  .rjoin{display:flex;gap:8px;min-width:0}
+  .rjoin input{font-size:1.1rem;min-width:0;flex:1;padding:4px 8px}
+  #rCode{text-transform:uppercase}
+  #rCode::placeholder{text-transform:none}
+  .rjoin .btn{width:auto;font-size:1.1rem;padding:4px 16px}
+  .rfoot{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;gap:12px}
+  .rfoot span{margin-right:auto;color:var(--cream);font-size:1rem;text-align:left}
+  .rfoot .btn{width:auto;font-size:1.1rem;padding:8px 18px}
+  /* saat mengetik layar kembali tegak: susun satu kolom */
+  @media(orientation:portrait){
+    body:not(.rot) #room.on{display:flex;flex-direction:column;justify-content:flex-start;overflow:auto}
+    body:not(.rot) .rjoin,body:not(.rot) .rfoot{flex-wrap:wrap;width:100%}
+    body:not(.rot) .rslots{width:100%}
+  }
+  /* keyboard sendiri: keyboard bawaan HP tidak bisa dipaksa mendatar */
+  #kb{position:absolute;left:0;right:0;bottom:0;z-index:10;display:none;flex-direction:column;gap:6px;padding:8px max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:#8a5a30;box-shadow:0 -4px 0 var(--ink);touch-action:none;user-select:none;-webkit-user-select:none}
+  body.rot #kb{padding:8px max(10px,env(safe-area-inset-bottom)) 8px max(10px,env(safe-area-inset-top))}
+  #kb.on{display:flex}
+  .kbrow{display:flex;justify-content:center;gap:5px}
+  #kb button{font:inherit;font-size:1.25rem;border:0;border-radius:8px;background:var(--cream);color:var(--ink);height:40px;flex:1;max-width:64px;padding:0;touch-action:none}
+  #kb button:active{filter:brightness(.85)}
+  #kb button.wide{max-width:130px;flex:2}
+  #kb button.ok{background:var(--green);color:#fff}
+  #kbView{flex:1;max-width:420px;background:#fff;border-radius:8px;height:40px;line-height:40px;font-size:1.3rem;text-align:center;overflow:hidden;white-space:nowrap}
+  input.kbon{outline:3px solid #2f7fd0}
+</style>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/"}}</script>
+</head>
+<body>
+<div id="app">
+<section class="screen on" id="join">
+  <div class="card big">Balapan Kuy</div>
+  <div class="card" id="askCode" style="display:none"><div class="small" style="margin-bottom:6px">Kode ruang di layar besar</div><input class="code" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" inputmode="text" aria-label="Kode ruang"></div>
+  <div class="card">Siapa namamu?</div>
+  <input id="name" maxlength="10" placeholder="Ketik nama" autocomplete="off" aria-label="Nama">
+  <button class="btn" id="joinBtn" disabled>IKUT BALAPAN</button>
+  <button class="btn go" id="createBtn" disabled>BUAT RUANG BARU</button>
+  <div class="err" id="joinErr" role="alert"></div>
+</section>
+
+<section class="screen" id="wait">
+  <div class="card"><div id="waitName" class="big"></div><div id="waitColor"></div><div id="waitCar"></div></div>
+  <div class="card small" id="waitMsg" aria-live="polite"></div>
+  <button class="btn go" id="startBtn" style="display:none">MULAI BALAPAN</button>
+  <button class="btn" id="botBtn" style="display:none">LAWAN KOMPUTER</button>
+  <button class="btn alt" id="renameBtn">Ganti nama</button>
+</section>
+
+<!-- ruang tunggu mode main di ponsel -->
+<section class="screen" id="room">
+  <h1 class="rtitle">BALAPAN KUY</h1>
+  <div class="card rqr"><div class="small">Scan untuk ikut!</div><div id="qr" role="img" aria-label="QR untuk bergabung"></div><div class="small">Kode ruang <b id="roomCode"></b></div></div>
+  <div class="rslots" id="roomSlots"></div>
+  <div class="rjoin">
+    <input id="rName" maxlength="10" autocomplete="off" aria-label="Nama kamu" placeholder="Nama kamu">
+    <input id="rCode" maxlength="4" autocomplete="off" autocapitalize="characters" aria-label="Kode ruang teman" placeholder="Kode teman">
+    <button class="btn alt" id="rJoin" disabled>GABUNG</button>
+  </div>
+  <div class="rfoot">
+    <span id="rMsg" aria-live="polite"></span>
+    <button class="btn" id="rBot">LAWAN KOMPUTER</button>
+    <button class="btn go" id="rStart">MULAI BALAPAN</button>
+  </div>
+</section>
+
+<section class="screen" id="pad">
+  <canvas id="gl3d" class="solo-only"></canvas>
+  <div id="shud" class="solo-only outline">
+    <div id="sPos"></div><div id="sLap" style="-webkit-text-stroke:0"></div><canvas id="sMap" width="240" height="135" aria-hidden="true"></canvas>
+    <div id="sTimer" style="-webkit-text-stroke:0"></div><div id="sCount" aria-live="assertive"></div><div id="sBig"></div><div id="sBanner"></div>
+  </div>
+  <div class="tools"><button id="quitBtn" hidden>Kembali ke ruang tunggu</button><button id="muteBtn">Suara: nyala</button></div>
+  <div class="status" id="padStatus" aria-live="polite"></div>
+  <div class="padgrid">
+    <div id="joy" role="slider" aria-label="Setir: geser kiri atau kanan" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div id="joyBase"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M17 40L5 50l12 10zM83 40l12 10-12 10z" fill="currentColor"/></svg><div id="joyKnob"></div></div></div>
+    <div class="key fire empty" data-k="f" aria-label="Tembak"><span id="fireIcon"></span><span>TEMBAK</span></div>
+    <div class="key brake" data-k="b" aria-label="Rem">REM</div>
+    <div class="key gas" data-k="g" aria-label="Gas">GAS</div>
+  </div>
+</section>
+
+<section class="screen" id="done">
+  <div class="card big" id="doneTitle"></div>
+  <div class="card small" id="doneList"></div>
+  <button class="btn go" id="againBtn" style="display:none">MAIN LAGI</button>
+  <button class="btn alt" id="lobbyBtn" style="display:none">RUANG TUNGGU</button>
+  <div class="card small" id="doneWait">Tunggu tuan rumah memilih.</div>
+</section>
+
+<section class="screen" id="msg">
+  <div class="card big" id="msgText"></div>
+  <button class="btn alt" id="msgBtn" style="display:none">Coba lagi</button>
+</section>
+
+<div id="flash"></div>
+<div id="kb" role="group" aria-label="Keyboard"></div>
+</div>
+<script src="/vendor/qrcode.js"></script>
+<script src="/shared.js"></script>
+<script src="/hp.js"></script>
+</body>
+</html>
