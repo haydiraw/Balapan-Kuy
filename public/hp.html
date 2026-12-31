@@ -74,6 +74,7 @@
   #sMap{right:12px;top:44px;width:144px;height:81px;background:rgba(255,246,226,.85);border-radius:10px}
   #sTimer{left:50%;top:6px;transform:translateX(-50%);background:var(--red);border-radius:8px;padding:0 12px;font-size:1rem;white-space:nowrap}
   #sTimer:empty{display:none}
+  #sFps{left:max(14px,env(safe-area-inset-left));top:86px;font-size:.75rem;opacity:.85;text-shadow:0 1px 2px #000}
   #sCount,#sBig,#sBanner{left:0;right:0;text-align:center;line-height:1}
   #sCount{top:22%;font-size:8rem}
   #sBig{top:30%;font-size:2.6rem}
@@ -167,7 +168,7 @@
   <canvas id="gl3d" class="solo-only"></canvas>
   <div id="shud" class="solo-only outline">
     <div id="sPos"></div><div id="sLap" style="-webkit-text-stroke:0"></div><canvas id="sMap" width="240" height="135" aria-hidden="true"></canvas>
-    <div id="sTimer" style="-webkit-text-stroke:0"></div><div id="sCount" aria-live="assertive"></div><div id="sBig"></div><div id="sBanner"></div>
+    <div id="sTimer" style="-webkit-text-stroke:0"></div><div id="sFps" style="-webkit-text-stroke:0"></div><div id="sCount" aria-live="assertive"></div><div id="sBig"></div><div id="sBanner"></div>
   </div>
   <div class="tools"><button id="quitBtn" hidden>Kembali ke ruang tunggu</button><button id="muteBtn">Suara: nyala</button></div>
   <div class="status" id="padStatus" aria-live="polite"></div>

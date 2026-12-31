@@ -160,6 +160,13 @@
 
   // ---------- sambungan ----------
   function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+  let ping = 0;
+  setInterval(() => {
+    const r = solo && phase === 'pad' && document.visibilityState === 'visible' && view?.report();
+    if (!r) return;
+    send({ t: 'stat', pingMs: ping, ...r });
+    send({ t: 'echo', c: Math.round(performance.now()) });
+  }, 2000);
   function connect() {
     ws = new WebSocket(BM.wsUrl());
     ws.onopen = () => {
@@ -178,6 +185,7 @@
 
   function handle(m) {
     switch (m.t) {
+      case 'echo': ping = Math.round(performance.now() - m.c); break;
       case 'joined':
         slot = m.slot; joinedOnce = true;
         code = m.code; setMode(m.mode);
